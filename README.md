@@ -7,6 +7,9 @@
 **状态：已在 TempoTec V1（官方 V1.3）实机验证——启动菜单、音量键选择、原版与
 Sonix 均可正常启动。**
 
+**下载：** [Releases](https://github.com/SunKun1145/tempotec-v1-multiboot/releases)
+提供预构建的 `v1-multiboot.upt` 和 Sonix 用的 `Chinese.ini`。
+
 在官方 V1.3 固件上加一个启动钩子：**原厂系统保持不动**，开机时可以从 TF 卡上的
 squashfs 启动另一套系统（[Sonix Player](https://github.com/mr-f0xx/sonix-player-tempotec-v1)），
 失败自动回退原厂。
@@ -97,4 +100,4 @@ squashfs、重建分片和 MD5 链、再用 `mkisofs -J -r` 生成新的 `.upt`�
 
 ## 许可证
 
-GPL-3.0-or-later。原厂固件、Sonix 及其资源归各自作者所有；本项目不包含任何厂商固件。
+GPL-3.0-or-later。Release 里的预构建镜像基于官方固件构建，其中厂商固件部分的版权归 TempoTec，仅供个人学习自用；仓库源码本身不包含厂商固件。Sonix 及其资源归各自作者所有。
