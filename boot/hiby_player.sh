@@ -34,9 +34,9 @@ done
 SEL=""
 [ -f "$SD/boot.txt" ] && SEL=$(head -c 32 "$SD/boot.txt" 2>/dev/null | tr -d '\r\n ')
 
-if [ -f "$SD/sonix/rootfs.squashfs" ]; then
+if [ -f "$SD/sonix/rootfs.squashfs" ] || [ -f "$SD/rockbox/rootfs.squashfs" ]; then
     /usr/bin/cmd_jpeg_display /usr/resource/bootmenu.jpg 2>/dev/null
-    log "=== boot v9: sel='$SEL' ev=$EV tev=$TEV ==="
+    log "=== boot v10: sel='$SEL' ev=$EV tev=$TEV ==="
     T0=$(date +%s)
     while [ $(( $(date +%s) - T0 )) -lt 3 ] && [ -z "$SEL" ]; do
         rm -f /tmp/k.bin /tmp/t.bin
@@ -57,6 +57,7 @@ if [ -f "$SD/sonix/rootfs.squashfs" ]; then
                     /bin/busybox dd if=/tmp/k.bin bs=1 skip=10 count=1 of=/tmp/kcode.bin 2>/dev/null
                     if cmp -s /tmp/kcode.bin /usr/share/keycodes/c115.bin; then SEL=stock; log "key: vol+ -> stock"; fi
                     if cmp -s /tmp/kcode.bin /usr/share/keycodes/c114.bin; then SEL=sonix; log "key: vol- -> sonix"; fi
+                    if cmp -s /tmp/kcode.bin /usr/share/keycodes/c164.bin && [ -f "$SD/rockbox/rootfs.squashfs" ]; then SEL=rockbox; log "key: play -> rockbox"; fi
                 }
             fi
         fi
@@ -66,9 +67,12 @@ if [ -f "$SD/sonix/rootfs.squashfs" ]; then
             if [ "${9}" = "3" ] && { [ "${11}" = "1" ] || [ "${11}" = "53" ]; }; then
                 Y=$(( ${13} + ${14} * 256 ))
                 log "touch: y=$Y"
-                if [ "$Y" -ge 70 ] && [ "$Y" -le 310 ]; then
-                    if [ "$Y" -ge 150 ]; then SEL=sonix; else SEL=stock; fi
-                    log "touch: -> $SEL"
+                if [ "$Y" -ge 50 ] && [ "$Y" -le 250 ]; then
+                    if [ "$Y" -lt 115 ]; then SEL=stock
+                    elif [ "$Y" -lt 175 ]; then [ -f "$SD/sonix/rootfs.squashfs" ] && SEL=sonix
+                    else [ -f "$SD/rockbox/rootfs.squashfs" ] && SEL=rockbox
+                    fi
+                    [ -n "$SEL" ] && log "touch: -> $SEL"
                 fi
             fi
         fi
@@ -106,7 +110,26 @@ if [ -f "$SD/sonix/rootfs.squashfs" ]; then
     watch_combo &
 fi
 
-if [ "$SEL" = "sonix" ] && [ -f "$SD/sonix/rootfs.squashfs" ]; then
+if [ "$SEL" = "rockbox" ] && [ -f "$SD/rockbox/rootfs.squashfs" ]; then
+    ROOT="$SD/.rockbox"
+    mkdir -p "$ROOT"
+    if mount -t squashfs -o ro,loop "$SD/rockbox/rootfs.squashfs" "$ROOT" 2>>"$LOG"; then
+        log "rockbox: mounted, start"
+        LD_LIBRARY_PATH="$ROOT" "$ROOT/rockbox.v1" >>"$SD/rockbox.log" 2>&1 &
+        RPID=$!
+        sleep 15
+        if kill -0 "$RPID" 2>/dev/null; then
+            log "rockbox: alive, waiting"
+            wait "$RPID"
+            log "rockbox: exited"
+        else
+            log "rockbox: died within 15s, fallback"
+        fi
+        umount "$ROOT" 2>/dev/null
+    else
+        log "rockbox: mount FAILED"
+    fi
+elif [ "$SEL" = "sonix" ] && [ -f "$SD/sonix/rootfs.squashfs" ]; then
     R=/tmp/sonix
     mkdir -p "$R"
     if mount -t squashfs -o ro,loop "$SD/sonix/rootfs.squashfs" "$R" 2>>"$LOG"; then
