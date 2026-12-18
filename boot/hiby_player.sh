@@ -8,7 +8,7 @@ log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG" 2>/dev/null; }
 killall    hiby_player    &>/dev/null
 killall -9 hiby_player    &>/dev/null
 
-# ---- multi-boot v7 ----
+# ---- multi-boot v8 ----
 mkdir -p "$SD"
 MOUNTED=0
 if ! grep -q " $SD " /proc/mounts; then
@@ -20,50 +20,67 @@ if ! grep -q " $SD " /proc/mounts; then
     done
 fi
 
+EV=""
+for e in /sys/class/input/event*; do
+    n=$(cat "$e/device/name" 2>/dev/null)
+    case "$n" in *eyboard*|*KEY*|*Key*) EV=/dev/input/$(basename "$e"); break ;; esac
+done
+[ -z "$EV" ] && EV=/dev/input/event0
+
 SEL=""
 [ -f "$SD/boot.txt" ] && SEL=$(head -c 32 "$SD/boot.txt" 2>/dev/null | tr -d '\r\n ')
 
 if [ -f "$SD/sonix/rootfs.squashfs" ]; then
-    for e in /sys/class/input/event*; do
-        log "input: $(basename $e) '$(cat $e/device/name 2>/dev/null)'"
-    done
-    EV=""
-    for e in /sys/class/input/event*; do
-        n=$(cat "$e/device/name" 2>/dev/null)
-        case "$n" in *eyboard*|*KEY*|*Key*) EV=/dev/input/$(basename "$e"); break ;; esac
-    done
-    if [ -z "$EV" ]; then
-        for e in /sys/class/input/event*; do
-            n=$(cat "$e/device/name" 2>/dev/null)
-            case "$n" in *adc*|*ADC*) EV=/dev/input/$(basename "$e") ;; esac
-        done
-    fi
-    [ -z "$EV" ] && EV=/dev/input/event0
     /usr/bin/cmd_jpeg_display /usr/resource/bootmenu.jpg 2>/dev/null
-    log "=== boot v7: sel='$SEL' ev=$EV ==="
-    rm -f /tmp/k.bin
-    /bin/busybox dd if="$EV" bs=16 count=100000 of=/tmp/k.bin 2>/dev/null &
-    DPID=$!
-    sleep 3
-    kill "$DPID" 2>/dev/null
-    SZ=$(wc -c < /tmp/k.bin 2>/dev/null)
-    log "key: bytes=${SZ:-0}"
-    i=0
-    while [ "$i" -lt $(( ${SZ:-0} / 16 )) ]; do
-        /bin/busybox dd if=/tmp/k.bin bs=16 skip=$i count=1 of=/tmp/rec.bin 2>/dev/null
+    log "=== boot v8: sel='$SEL' ev=$EV ==="
+    T0=$(date +%s)
+    while [ $(( $(date +%s) - T0 )) -lt 3 ]; do
+        rm -f /tmp/rec.bin
+        /bin/busybox timeout 1 dd if="$EV" bs=16 count=1 of=/tmp/rec.bin 2>/dev/null
+        [ -s /tmp/rec.bin ] || continue
         /bin/busybox dd if=/tmp/rec.bin bs=1 skip=8 count=1 of=/tmp/t.bin 2>/dev/null
-        if cmp -s /tmp/t.bin /usr/share/keycodes/type1.bin; then
-            /bin/busybox dd if=/tmp/rec.bin bs=1 skip=10 count=1 of=/tmp/c.bin 2>/dev/null
-            /bin/busybox dd if=/tmp/rec.bin bs=1 skip=12 count=1 of=/tmp/v.bin 2>/dev/null
-            log "key: rec=$i code=$(base64 < /tmp/c.bin) val=$(base64 < /tmp/v.bin)"
-            if cmp -s /tmp/v.bin /usr/share/keycodes/val1.bin; then
-                cmp -s /tmp/c.bin /usr/share/keycodes/c115.bin && SEL=stock
-                cmp -s /tmp/c.bin /usr/share/keycodes/c114.bin && SEL=sonix
-            fi
+        cmp -s /tmp/t.bin /usr/share/keycodes/type1.bin || continue
+        /bin/busybox dd if=/tmp/rec.bin bs=1 skip=12 count=1 of=/tmp/v.bin 2>/dev/null
+        cmp -s /tmp/v.bin /usr/share/keycodes/val1.bin || continue
+        /bin/busybox dd if=/tmp/rec.bin bs=1 skip=10 count=1 of=/tmp/c.bin 2>/dev/null
+        if cmp -s /tmp/c.bin /usr/share/keycodes/c115.bin; then
+            SEL=stock; log "key: vol+ -> stock"; break
         fi
-        i=$((i+1))
+        if cmp -s /tmp/c.bin /usr/share/keycodes/c114.bin; then
+            SEL=sonix; log "key: vol- -> sonix"; break
+        fi
     done
     log "menu: sel='$SEL'"
+fi
+
+watch_combo() {
+    UP=0; DOWN=0
+    while :; do
+        rm -f /tmp/w.bin
+        /bin/busybox timeout 1 dd if="$EV" bs=16 count=1 of=/tmp/w.bin 2>/dev/null
+        [ -s /tmp/w.bin ] || continue
+        /bin/busybox dd if=/tmp/w.bin bs=1 skip=8 count=1 of=/tmp/wt.bin 2>/dev/null
+        cmp -s /tmp/wt.bin /usr/share/keycodes/type1.bin || continue
+        /bin/busybox dd if=/tmp/w.bin bs=1 skip=12 count=1 of=/tmp/wv.bin 2>/dev/null
+        /bin/busybox dd if=/tmp/w.bin bs=1 skip=10 count=1 of=/tmp/wc.bin 2>/dev/null
+        case "$(base64 < /tmp/wv.bin)" in
+            AQ==) VAL=1 ;;
+            AA==) VAL=0 ;;
+            *) VAL=2 ;;
+        esac
+        cmp -s /tmp/wc.bin /usr/share/keycodes/c115.bin && UP=$VAL
+        cmp -s /tmp/wc.bin /usr/share/keycodes/c114.bin && DOWN=$VAL
+        if [ "$UP" = "1" ] && [ "$DOWN" = "1" ]; then
+            log "combo: vol+/vol- -> reboot to menu"
+            sync
+            reboot
+            exit 0
+        fi
+    done
+}
+
+if [ -f "$SD/sonix/rootfs.squashfs" ]; then
+    watch_combo &
 fi
 
 if [ "$SEL" = "sonix" ] && [ -f "$SD/sonix/rootfs.squashfs" ]; then

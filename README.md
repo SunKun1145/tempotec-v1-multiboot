@@ -51,6 +51,9 @@ SD:    sonix/rootfs.squashfs   ← 第二套系统
 
 也可以只改 `boot.txt`：`sonix` 进 Sonix，`stock` 或删掉进原版。
 
+**在系统内切换：** 同时按住 **音量 +** 和 **音量 −**，设备会重启并回到启动菜单，
+不需要再改文件或拔卡。（需要卡上有 `sonix/rootfs.squashfs`）
+
 > 注意：V1 的按键是 ADC 键盘，内核只在有程序读 `/dev/input` 时才上报事件，
 > 所以要在**菜单出现后再按**，不要在开机前按住。
 
