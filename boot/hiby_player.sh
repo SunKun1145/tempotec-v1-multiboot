@@ -8,7 +8,7 @@ log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG" 2>/dev/null; }
 killall    hiby_player    &>/dev/null
 killall -9 hiby_player    &>/dev/null
 
-# ---- multi-boot v8 ----
+# ---- multi-boot v9 ----
 mkdir -p "$SD"
 MOUNTED=0
 if ! grep -q " $SD " /proc/mounts; then
@@ -21,9 +21,13 @@ if ! grep -q " $SD " /proc/mounts; then
 fi
 
 EV=""
+TEV=""
 for e in /sys/class/input/event*; do
     n=$(cat "$e/device/name" 2>/dev/null)
-    case "$n" in *eyboard*|*KEY*|*Key*) EV=/dev/input/$(basename "$e"); break ;; esac
+    case "$n" in
+        *eyboard*|*KEY*|*Key*) [ -z "$EV" ] && EV=/dev/input/$(basename "$e") ;;
+        *cst*|*och*|*CTP*) [ -z "$TEV" ] && TEV=/dev/input/$(basename "$e") ;;
+    esac
 done
 [ -z "$EV" ] && EV=/dev/input/event0
 
@@ -32,22 +36,41 @@ SEL=""
 
 if [ -f "$SD/sonix/rootfs.squashfs" ]; then
     /usr/bin/cmd_jpeg_display /usr/resource/bootmenu.jpg 2>/dev/null
-    log "=== boot v8: sel='$SEL' ev=$EV ==="
+    log "=== boot v9: sel='$SEL' ev=$EV tev=$TEV ==="
     T0=$(date +%s)
-    while [ $(( $(date +%s) - T0 )) -lt 3 ]; do
-        rm -f /tmp/rec.bin
-        /bin/busybox timeout 1 dd if="$EV" bs=16 count=1 of=/tmp/rec.bin 2>/dev/null
-        [ -s /tmp/rec.bin ] || continue
-        /bin/busybox dd if=/tmp/rec.bin bs=1 skip=8 count=1 of=/tmp/t.bin 2>/dev/null
-        cmp -s /tmp/t.bin /usr/share/keycodes/type1.bin || continue
-        /bin/busybox dd if=/tmp/rec.bin bs=1 skip=12 count=1 of=/tmp/v.bin 2>/dev/null
-        cmp -s /tmp/v.bin /usr/share/keycodes/val1.bin || continue
-        /bin/busybox dd if=/tmp/rec.bin bs=1 skip=10 count=1 of=/tmp/c.bin 2>/dev/null
-        if cmp -s /tmp/c.bin /usr/share/keycodes/c115.bin; then
-            SEL=stock; log "key: vol+ -> stock"; break
+    while [ $(( $(date +%s) - T0 )) -lt 3 ] && [ -z "$SEL" ]; do
+        rm -f /tmp/k.bin /tmp/t.bin
+        /bin/busybox dd if="$EV" bs=16 count=1 of=/tmp/k.bin 2>/dev/null &
+        KP=$!
+        if [ -n "$TEV" ]; then
+            /bin/busybox dd if="$TEV" bs=16 count=1 of=/tmp/t.bin 2>/dev/null &
+            TP=$!
         fi
-        if cmp -s /tmp/c.bin /usr/share/keycodes/c114.bin; then
-            SEL=sonix; log "key: vol- -> sonix"; break
+        /bin/busybox usleep 250000
+        kill $KP 2>/dev/null
+        [ -n "$TEV" ] && kill $TP 2>/dev/null
+        if [ -s /tmp/k.bin ]; then
+            /bin/busybox dd if=/tmp/k.bin bs=1 skip=8 count=1 of=/tmp/ktype.bin 2>/dev/null
+            if cmp -s /tmp/ktype.bin /usr/share/keycodes/type1.bin; then
+                /bin/busybox dd if=/tmp/k.bin bs=1 skip=12 count=1 of=/tmp/kval.bin 2>/dev/null
+                cmp -s /tmp/kval.bin /usr/share/keycodes/val1.bin && {
+                    /bin/busybox dd if=/tmp/k.bin bs=1 skip=10 count=1 of=/tmp/kcode.bin 2>/dev/null
+                    if cmp -s /tmp/kcode.bin /usr/share/keycodes/c115.bin; then SEL=stock; log "key: vol+ -> stock"; fi
+                    if cmp -s /tmp/kcode.bin /usr/share/keycodes/c114.bin; then SEL=sonix; log "key: vol- -> sonix"; fi
+                }
+            fi
+        fi
+        if [ -z "$SEL" ] && [ -s /tmp/t.bin ]; then
+            B=$(/bin/busybox hexdump -v -e '1/1 "%u\n"' /tmp/t.bin 2>/dev/null | tr '\n' ' ')
+            set -- $B
+            if [ "${9}" = "3" ] && { [ "${11}" = "1" ] || [ "${11}" = "53" ]; }; then
+                Y=$(( ${13} + ${14} * 256 ))
+                log "touch: y=$Y"
+                if [ "$Y" -ge 70 ] && [ "$Y" -le 310 ]; then
+                    if [ "$Y" -ge 150 ]; then SEL=sonix; else SEL=stock; fi
+                    log "touch: -> $SEL"
+                fi
+            fi
         fi
     done
     log "menu: sel='$SEL'"
