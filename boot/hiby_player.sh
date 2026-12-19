@@ -32,11 +32,12 @@ done
 [ -z "$EV" ] && EV=/dev/input/event0
 
 SEL=""
-[ -f "$SD/boot.txt" ] && SEL=$(head -c 32 "$SD/boot.txt" 2>/dev/null | tr -d '\r\n ')
+DEF=""
+[ -f "$SD/boot.txt" ] && DEF=$(head -c 32 "$SD/boot.txt" 2>/dev/null | tr -d '\r\n ')
 
 if [ -f "$SD/sonix/rootfs.squashfs" ] || [ -f "$SD/rockbox/rootfs.squashfs" ]; then
     /usr/bin/cmd_jpeg_display /usr/resource/bootmenu.jpg 2>/dev/null
-    log "=== boot v11: sel='$SEL' ev=$EV tev=$TEV ==="
+    log "=== boot v12: sel='$SEL' ev=$EV tev=$TEV ==="
     T0=$(date +%s)
     while [ $(( $(date +%s) - T0 )) -lt 3 ] && [ -z "$SEL" ]; do
         rm -f /tmp/k.bin /tmp/t.bin
@@ -79,6 +80,7 @@ if [ -f "$SD/sonix/rootfs.squashfs" ] || [ -f "$SD/rockbox/rootfs.squashfs" ]; t
     done
     log "menu: sel='$SEL'"
 fi
+[ -z "$SEL" ] && SEL="$DEF"
 
 watch_combo() {
     UP=0; DOWN=0
