@@ -37,6 +37,7 @@ SD:    sonix/rootfs.squashfs   ← 第二套系统
 2. 构建（见下）得到 `v1-multiboot.upt`
 3. 固件放卡根目录，用机器自带升级刷入
 4. 把 Sonix 的 `rootfs.squashfs` 放到卡上 `sonix/rootfs.squashfs`
+5. （可选）把 Rockbox 的 `rootfs.squashfs` 放到卡上 `rockbox/rootfs.squashfs`
 5. 卡根目录按需创建 `boot.txt`（内容 `sonix` 或 `stock`）
 
 ## 切换
@@ -47,6 +48,7 @@ SD:    sonix/rootfs.squashfs   ← 第二套系统
 |---|---|
 | 音量 + | 原版系统 |
 | 音量 − | Sonix |
+| 播放键 | Rockbox（实验） |
 | 不按 | 按 `boot.txt`（没有文件就是原版） |
 
 也可以只改 `boot.txt`：`sonix` 进 Sonix，`stock` 或删掉进原版。

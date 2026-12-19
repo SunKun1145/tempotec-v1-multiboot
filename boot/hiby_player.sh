@@ -36,7 +36,7 @@ SEL=""
 
 if [ -f "$SD/sonix/rootfs.squashfs" ] || [ -f "$SD/rockbox/rootfs.squashfs" ]; then
     /usr/bin/cmd_jpeg_display /usr/resource/bootmenu.jpg 2>/dev/null
-    log "=== boot v10: sel='$SEL' ev=$EV tev=$TEV ==="
+    log "=== boot v11: sel='$SEL' ev=$EV tev=$TEV ==="
     T0=$(date +%s)
     while [ $(( $(date +%s) - T0 )) -lt 3 ] && [ -z "$SEL" ]; do
         rm -f /tmp/k.bin /tmp/t.bin
@@ -114,6 +114,8 @@ if [ "$SEL" = "rockbox" ] && [ -f "$SD/rockbox/rootfs.squashfs" ]; then
     ROOT="$SD/.rockbox"
     mkdir -p "$ROOT"
     if mount -t squashfs -o ro,loop "$SD/rockbox/rootfs.squashfs" "$ROOT" 2>>"$LOG"; then
+        [ -f "$SD/rockbox-config.cfg" ] || : > "$SD/rockbox-config.cfg"
+        [ -f "$ROOT/config.cfg" ] && mount --bind "$SD/rockbox-config.cfg" "$ROOT/config.cfg" 2>>"$LOG"
         log "rockbox: mounted, start"
         LD_LIBRARY_PATH="$ROOT" "$ROOT/rockbox.v1" >>"$SD/rockbox.log" 2>&1 &
         RPID=$!
